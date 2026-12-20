@@ -1,0 +1,21 @@
+:root{--bg:#fff;--fg:#222;--dim:#6b6b6b;--line:#e4e4e4;--blue:#0082C9}
+@media (prefers-color-scheme:dark){:root{--bg:#171717;--fg:#eee;--dim:#a5a5a5;--line:#333}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font:16px -apple-system,system-ui,sans-serif;color:var(--fg);background:var(--bg)}
+#map{position:fixed;inset:0}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:62dvh;display:flex;flex-direction:column;background:var(--bg);border-radius:16px 16px 0 0;box-shadow:0 -2px 14px #0003}
+#sheet.small #content{display:none}
+#sheet.small{padding-bottom:env(safe-area-inset-bottom)}
+#grip{flex:none;height:26px;border:0;background:none;position:relative}
+#grip::after{content:"";position:absolute;left:50%;top:10px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:#8886}
+#content{overflow-y:auto;padding:0 20px calc(16px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+h1{font-size:22px;margin:0 0 8px}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.av{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px}
+.name{font-weight:600}.dim{color:var(--dim);font-size:13px}
+.btn{display:block;width:100%;min-height:44px;margin:8px 0;border-radius:22px;border:1px solid var(--line);background:none;color:var(--blue);font:600 15px -apple-system,system-ui,sans-serif;text-align:center;text-decoration:none;line-height:42px}
+.btn.main{background:var(--blue);border-color:var(--blue);color:#fff}
+.two{display:flex;gap:8px}.two>*{flex:1}
+input[type=date]{width:100%;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:none;color:inherit;font:inherit;-webkit-appearance:none;text-align:center}
+.pin{width:24px;height:24px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 5px #0006;position:relative}
+.pin span{position:absolute;top:22px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 13px -apple-system,system-ui,sans-serif;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}

@@ -1,0 +1,1 @@
+<resources><style name="Theme.Go" parent="Theme.MaterialComponents.DayNight.NoActionBar"><item name="colorPrimary">#0082C9</item><item name="colorPrimaryVariant">#00679E</item><item name="colorSecondary">#0082C9</item><item name="android:statusBarColor">#00679E</item></style></resources>

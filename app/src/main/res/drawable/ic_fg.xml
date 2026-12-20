@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- track and pin -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineCap="round" android:pathData="M33,76 C42,66 52,84 63,75"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M33,71a5,5 0 1,0 0.1,0z"/>
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M66,26C56.6,26 50,33 50,42C50,53 66,74 66,74C66,74 82,53 82,42C82,33 75.400,26 66,26zM66,35.500a6.500,6.500 0 1,1 -0.1,0z"/>
+</vector>
