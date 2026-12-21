@@ -155,7 +155,7 @@
     <string name="every">co %1$s</string>
     <string name="net_check">sprawdzanie przez Wi-Fi/sieć co %1$d min</string>
     <string name="gps_every">GPS co %1$s</string>
-    <string name="follow">Strefa adaptacyjna (jak OwnTracks)</string>
+    <string name="follow">Strefa adaptacyjna</string>
     <string name="follow_auto">automatyczna (150 m na postoju, rośnie z prędkością)</string>
     <string name="follow_hint">Okrąg wokół ostatniej pozycji. W środku GPS śpi, także w budynkach bez satelitów; wyjście z okręgu telefon zauważa po Wi-Fi i sieci komórkowej i dopiero wtedy budzi GPS.</string>
     <string name="follow_status">strefa %1$d m</string>

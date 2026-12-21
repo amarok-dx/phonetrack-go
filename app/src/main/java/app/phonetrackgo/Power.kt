@@ -75,7 +75,7 @@ fun uploadInterval(charging: Boolean, bat: Int, nearZone: Boolean = false): Long
 }
 
 /**
- * Adaptive zone, like the "+follow" region of OwnTracks: a circle around the last position.
+ * Adaptive zone: a circle around the last position.
  * While the phone stays inside, the GPS sleeps; leaving it is noticed by the system from Wi-Fi/cell
  * and wakes the GPS at once. Moving, the circle grows with speed.
  * setting: 0 = off, -1 = automatic, otherwise a fixed radius in metres.
