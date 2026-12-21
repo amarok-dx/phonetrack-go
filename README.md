@@ -9,6 +9,10 @@ An experimental Android client for [Nextcloud PhoneTrack](https://github.com/jul
 - Login with the account of the Nextcloud Android app (Single Sign-On)
 - Map (MapLibre, OpenFreeMap / OpenStreetMap) with all devices of a session, device details, daily history
 - Battery-aware recording: GPS rests while the phone is still, filtering of impossible jumps
+- Recording profiles (battery saver, balanced, walk, bike, drive, max precision) and a custom one; every value can be changed
+- GPS interval follows speed; long intervals switch the GPS on per fix with a time limit, so it does not search for satellites indoors
+- While still, the position is checked with Wi-Fi/cell location instead of GPS
+- Adaptive zone: a circle around the last position (150 m standing, larger while moving); the GPS sleeps inside it and wakes when the system notices leaving it
 - Pause zones (no recording, GPS off on Wi-Fi or when still)
 - Arrival and departure notifications through PhoneTrack geofences and UnifiedPush (500 m radius, session owner only)
 - Uploads every 30 s within 2 km of a zone, otherwise every 5 min while moving
