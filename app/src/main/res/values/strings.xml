@@ -155,4 +155,8 @@
     <string name="every">every %1$s</string>
     <string name="net_check">Wi-Fi/cell check every %1$d min</string>
     <string name="gps_every">GPS every %1$s</string>
+    <string name="follow">Adaptive zone (like OwnTracks)</string>
+    <string name="follow_auto">automatic (150 m standing, grows with speed)</string>
+    <string name="follow_hint">A circle around your last position. Inside it the GPS sleeps, even in buildings with no satellites; the phone notices leaving it from Wi-Fi and cell towers and only then wakes the GPS.</string>
+    <string name="follow_status">zone %1$d m</string>
 </resources>

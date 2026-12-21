@@ -39,6 +39,50 @@ class LogService : Service() {
     private var interval: Long? = -1L
     private var mode: Mode? = null
     private var fast = false
+    private var followAt: Fix? = null
+    private var followR = 0
+    private lateinit var followPi: PendingIntent
+
+    /** Leaving the adaptive zone (system proximity alert, from Wi-Fi/cell): take a position at once. */
+    private val followExit = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            if (i?.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, true) != false) return
+            followAt = null
+            if (still) { lastMove = SystemClock.elapsedRealtime(); setStill(false) }
+            else if (mode == Mode.POLL_GPS || mode == Mode.POLL_NET) { h.removeCallbacks(poll); h.post(poll) }
+        }
+    }
+
+    /** (Re)draws the adaptive zone around [f]; skipped while the current one still fits. */
+    @SuppressLint("MissingPermission")
+    private fun follow(fix: Fix?) {
+        val f = fix ?: lastPlace()
+        val r = followRadius(Store(this).follow, still, maxOf(f?.speed ?: 0f, filter.speed.toFloat()), interval)
+        if (r == null || f == null) { clearFollow(); return }
+        val at = followAt
+        if (at != null && r == followR && distanceM(at, f) < r / 3.0) return
+        runCatching {
+            lm.removeProximityAlert(followPi)
+            lm.addProximityAlert(f.lat, f.lon, r.toFloat(), -1, followPi)
+            followAt = f; followR = r
+        }
+    }
+
+    /** Without a fresh GPS point (indoors after a restart): last saved point, else the system's last known place. */
+    @SuppressLint("MissingPermission")
+    private fun lastPlace(): Fix? {
+        val now = System.currentTimeMillis() / 1000
+        Db.get(this).between(now - 86400, now + 60).lastOrNull()?.let { return it }
+        val l = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            .filter { System.currentTimeMillis() - it.time < 3_600_000 }.maxByOrNull { it.time } ?: return null
+        return Fix(l.time / 1000, l.latitude, l.longitude, l.accuracy)
+    }
+
+    private fun clearFollow() {
+        if (followAt != null) runCatching { lm.removeProximityAlert(followPi) }
+        followAt = null; followR = 0
+    }
     private var wifi = false
     private var lastBeat = 0L
     private var zone: Zone? = null
@@ -110,10 +154,15 @@ class LogService : Service() {
             else startForeground(1, note())
             lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
             sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            followPi = PendingIntent.getBroadcast(this, 7, Intent(FOLLOW).setPackage(packageName),
+                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(followExit, IntentFilter(FOLLOW), RECEIVER_NOT_EXPORTED)
+            else registerReceiver(followExit, IntentFilter(FOLLOW))
             running = true
             Store(this).recording = true
             lastMove = SystemClock.elapsedRealtime()
             listen()
+            follow(null)
             h.postDelayed(tick, 30_000)
             registerReceiver(power, IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED) })
             getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
@@ -148,7 +197,7 @@ class LogService : Service() {
                 wanted == null -> ", " + getString(R.string.gps_off)
                 m == Mode.POLL_NET -> ", " + getString(R.string.net_check, wanted / 60_000)
                 else -> ", " + getString(R.string.gps_every, if (wanted < 60_000) "${wanted / 1000} s" else "${wanted / 60_000} min")
-            }
+            } + (if (followR > 0) ", " + getString(R.string.follow_status, followR) else "")
         if (wanted == interval && m == mode) return
         interval = wanted
         mode = m
@@ -180,6 +229,8 @@ class LogService : Service() {
         if (!still) lastUpload = 0 // upload at once after starting to move
         if (still) {
             sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)?.let { sm.requestTriggerSensor(motion, it) }
+            followAt = null
+            follow(filter.last)
             upload()
         }
         getSystemService(NotificationManager::class.java).notify(1, note())
@@ -220,6 +271,7 @@ class LogService : Service() {
                 return
             }
         }
+        if (verdict == Verdict.MOVE || verdict == Verdict.HEARTBEAT) follow(filter.last)
         when (verdict) {
             Verdict.MOVE -> { Db.get(this).add(f); lastMove = SystemClock.elapsedRealtime(); setStill(false) }
             Verdict.HEARTBEAT -> Db.get(this).add(f)
@@ -242,6 +294,8 @@ class LogService : Service() {
             runCatching { unregisterReceiver(power) }
             runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiWatch) }
             stopFix()
+            clearFollow()
+            runCatching { unregisterReceiver(followExit) }
             sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)?.let { sm.cancelTriggerSensor(motion, it) }
             upload()
         }
@@ -251,6 +305,7 @@ class LogService : Service() {
 
     companion object {
         const val STILL_AFTER_MS = 180_000L
+        const val FOLLOW = "app.phonetrackgo.FOLLOW"
         @Volatile var running = false
         @Volatile var status = ""
         @Volatile var uploadError: String? = null

@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "app.phonetrackgo"
     compileSdk = 35
-    defaultConfig { applicationId = "app.phonetrackgo"; minSdk = 26; targetSdk = 34; versionCode = 13; versionName = "0.13-test" }
+    defaultConfig { applicationId = "app.phonetrackgo"; minSdk = 26; targetSdk = 34; versionCode = 14; versionName = "0.14-test" }
     // faster "release" build signed with the debug key so it installs over test builds; -Pabi=... selects the ABI
     buildTypes { getByName("release") { signingConfig = signingConfigs.getByName("debug")
         ndk { abiFilters += (project.findProperty("abi") as String? ?: "arm64-v8a") } } }

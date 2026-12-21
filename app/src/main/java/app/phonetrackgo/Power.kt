@@ -73,3 +73,19 @@ fun uploadInterval(charging: Boolean, bat: Int, nearZone: Boolean = false): Long
     bat in 0..15 -> 900_000L
     else -> 300_000L
 }
+
+/**
+ * Adaptive zone, like the "+follow" region of OwnTracks: a circle around the last position.
+ * While the phone stays inside, the GPS sleeps; leaving it is noticed by the system from Wi-Fi/cell
+ * and wakes the GPS at once. Moving, the circle grows with speed.
+ * setting: 0 = off, -1 = automatic, otherwise a fixed radius in metres.
+ */
+const val FOLLOW_OFF = 0
+const val FOLLOW_AUTO = -1
+
+fun followRadius(setting: Int, still: Boolean, speedMps: Float, intervalMs: Long?): Int? = when {
+    setting == FOLLOW_OFF -> null
+    setting > 0 -> setting
+    still || intervalMs == null -> 150
+    else -> (speedMps * intervalMs / 1000f).toInt().coerceIn(100, 1000)
+}

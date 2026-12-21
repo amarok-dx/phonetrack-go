@@ -115,6 +115,16 @@ class TrackTest {
         assertEquals(60_000L, gpsInterval(true, true, 80, true, true))
     }
 
+    @Test fun adaptiveZone() {
+        assertNull(followRadius(FOLLOW_OFF, true, 0f, 600_000))
+        assertEquals(200, followRadius(200, false, 30f, 10_000))
+        assertEquals(150, followRadius(FOLLOW_AUTO, true, 0f, 600_000))
+        assertEquals(150, followRadius(FOLLOW_AUTO, false, 1f, null))
+        assertEquals(100, followRadius(FOLLOW_AUTO, false, 1f, 60_000))   // walking: at least 100 m
+        assertEquals(300, followRadius(FOLLOW_AUTO, false, 10f, 30_000))  // 36 km/h, every 30 s
+        assertEquals(1000, followRadius(FOLLOW_AUTO, false, 30f, 60_000)) // capped
+    }
+
     @Test fun fixModes() {
         val bal = PRESETS[1].second
         assertEquals(Mode.POLL_GPS, fixMode(60_000, false, false, bal, true))

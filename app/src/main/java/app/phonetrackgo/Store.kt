@@ -40,6 +40,7 @@ class Store(c: Context) {
         runCatching { Color.parseColor(str("color.$device").ifEmpty { server ?: PALETTE[0] }) }.getOrDefault(ACCENT)
     fun setColor(device: String, v: String) = put("color.$device", v)
 
+    var follow get() = p.getInt("follow", FOLLOW_AUTO); set(v) = p.edit().putInt("follow", v).apply()
     var autostart get() = p.getBoolean("autostart", true); set(v) = p.edit().putBoolean("autostart", v).apply()
     var recording get() = p.getBoolean("recording", false); set(v) = p.edit().putBoolean("recording", v).apply()
     var zones get() = runCatching { zonesFromJson(str("zones")) }.getOrDefault(emptyList()); set(v) = put("zones", zonesToJson(v))

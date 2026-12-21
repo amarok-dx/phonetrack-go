@@ -90,6 +90,12 @@ class SettingsActivity : AppCompatActivity() {
         row(getString(R.string.set_net_still), getString(if (pr.netStill) R.string.on else R.string.off)) { store.tweak { p -> p.copy(netStill = !p.netStill) }; build() }
         row(getString(R.string.set_keep_gps), if (pr.keepGps) getString(R.string.set_keep_gps_on) else getString(R.string.off)) { store.tweak { p -> p.copy(keepGps = !p.keepGps) }; build() }
 
+        val fv = listOf(FOLLOW_OFF, FOLLOW_AUTO, 100, 200, 500, 1000)
+        val fl = fv.map { when (it) { FOLLOW_OFF -> getString(R.string.off); FOLLOW_AUTO -> getString(R.string.follow_auto); else -> "$it m" } }
+        val fi = fv.indexOf(store.follow).coerceAtLeast(0)
+        row(getString(R.string.follow), fl[fi]) { choose(getString(R.string.follow), fl, fi) { store.follow = fv[it] } }
+        box.addView(TextView(this).apply { text = getString(R.string.follow_hint); textSize = 13f; alpha = 0.7f })
+
         row(getString(R.string.start_on_boot), when {
             !store.autostart -> getString(R.string.off)
             canRunInBackground(this) -> getString(R.string.on)
