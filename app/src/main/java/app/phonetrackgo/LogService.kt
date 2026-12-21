@@ -22,8 +22,10 @@ import android.os.*
 import java.util.concurrent.Executors
 
 /**
- * Two modes: MOVING (GPS every 5 s) and STILL (GPS off almost all the time: one fix every 5 min
- * plus the significant-motion sensor, which wakes the GPS).
+ * Two states: MOVING and STILL. While moving, the GPS interval follows the profile and the speed
+ * (on foot rarely, driving often). Long intervals switch the GPS on only for each fix, with a time limit
+ * so it does not search for satellites indoors. While still, the position is checked with Wi-Fi/cell
+ * location and the significant-motion sensor wakes the GPS.
  */
 class LogService : Service() {
     private lateinit var lm: LocationManager
@@ -35,6 +37,8 @@ class LogService : Service() {
     private var lastMove = 0L
     private var lastUpload = 0L
     private var interval: Long? = -1L
+    private var mode: Mode? = null
+    private var fast = false
     private var wifi = false
     private var lastBeat = 0L
     private var zone: Zone? = null
@@ -60,9 +64,37 @@ class LogService : Service() {
     private val motion = object : TriggerEventListener() {
         override fun onTrigger(e: TriggerEvent?) { lastMove = SystemClock.elapsedRealtime(); setStill(false) }
     }
+    /** One fix: GPS or Wi-Fi/cell switched on until a good position or the time limit. */
+    private val poll = object : Runnable {
+        @SuppressLint("MissingPermission")
+        override fun run() {
+            val m = mode ?: return
+            val iv = interval ?: return
+            lm.removeUpdates(gps)
+            h.removeCallbacks(giveUp)
+            val provider = if (m == Mode.POLL_NET) LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
+            runCatching { lm.requestLocationUpdates(provider, 0L, 0f, gps, Looper.getMainLooper()) }
+            val t = Store(this@LogService).prof.timeoutS
+            if (t > 0) h.postDelayed(giveUp, t * 1000L)
+            h.postDelayed(this, iv)
+        }
+    }
+    private val giveUp = Runnable { if (mode != Mode.CONTINUOUS) lm.removeUpdates(gps) }
+
+    private fun stopFix() {
+        lm.removeUpdates(gps)
+        h.removeCallbacks(poll)
+        h.removeCallbacks(giveUp)
+    }
+
+    private fun netAvailable() = runCatching {
+        lm.allProviders.contains(LocationManager.NETWORK_PROVIDER) && lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }.getOrDefault(false)
+
     private val tick = object : Runnable {
         override fun run() {
-            if (!still && SystemClock.elapsedRealtime() - lastMove > STILL_AFTER_MS) setStill(true)
+            val stillAfter = maxOf(STILL_AFTER_MS, Store(this@LogService).prof.walkMs * 2 + 30_000)
+            if (!still && SystemClock.elapsedRealtime() - lastMove > stillAfter) setStill(true)
             listen() // the battery level may have changed
             heartbeat()
             h.postDelayed(this, 30_000)
@@ -105,18 +137,32 @@ class LogService : Service() {
     private fun listen() {
         if (!running) return
         val sensor = sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) != null
-        val wanted = Store(this).let { gpsInterval(still, battery().isCharging, level(), wifi, sensor, it.moveMs, it.stillMs, zone) }
+        val pr = Store(this).prof
+        filter.maxAcc = pr.maxAcc.toFloat()
+        filter.minDist = pr.minDistM.toDouble()
+        val charging = battery().isCharging
+        val wanted = gpsInterval(still, charging, level(), wifi, sensor, fast, pr, zone)
+        val m = wanted?.let { fixMode(it, still, charging, pr, netAvailable()) }
         status = (zone?.let { getString(R.string.status_zone, it.name) } ?: getString(if (still) R.string.status_still else R.string.status_moving)) +
-            if (wanted == null) ", " + getString(R.string.gps_off) else ""
-        if (wanted == interval) return
+            when {
+                wanted == null -> ", " + getString(R.string.gps_off)
+                m == Mode.POLL_NET -> ", " + getString(R.string.net_check, wanted / 60_000)
+                else -> ", " + getString(R.string.gps_every, if (wanted < 60_000) "${wanted / 1000} s" else "${wanted / 60_000} min")
+            }
+        if (wanted == interval && m == mode) return
         interval = wanted
-        lm.removeUpdates(gps)
-        if (wanted != null) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, wanted, 0f, gps, Looper.getMainLooper())
+        mode = m
+        stopFix()
+        when (m) {
+            null -> {}
+            Mode.CONTINUOUS -> lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, wanted!!, 0f, gps, Looper.getMainLooper())
+            Mode.POLL_GPS, Mode.POLL_NET -> h.post(poll)
+        }
     }
 
     /** With GPS off, repeats the last place every 10 min so others know the phone is alive. */
     private fun heartbeat() {
-        if (interval != null) return
+        if (interval != null && mode != Mode.POLL_NET) return
         // inside a zone report its centre
         val p = filter.last?.let { l -> zone?.let { l.copy(lat = it.lat, lon = it.lon) } ?: l } ?: return
         val now = System.currentTimeMillis() / 1000
@@ -129,6 +175,7 @@ class LogService : Service() {
     private fun setStill(s: Boolean) {
         if (!running || s == still) return
         still = s
+        if (s) fast = false
         listen()
         if (!still) lastUpload = 0 // upload at once after starting to move
         if (still) {
@@ -143,7 +190,20 @@ class LogService : Service() {
         val f = Fix(l.time / 1000, l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 999f,
             if (l.hasAltitude()) l.altitude else null, if (l.hasSpeed()) l.speed else null,
             if (l.hasBearing()) l.bearing else null, bat)
+        if (l.provider == LocationManager.NETWORK_PROVIDER) {
+            // Wi-Fi/cell check while still: never recorded, only tells whether the phone has left
+            lm.removeUpdates(gps); h.removeCallbacks(giveUp)
+            if (netMoved(filter.last, f)) { lastMove = SystemClock.elapsedRealtime(); setStill(false) }
+            return
+        }
+        // single fix taken: switch the GPS off until the next one
+        if (mode == Mode.POLL_GPS && f.acc <= filter.maxAcc) { lm.removeUpdates(gps); h.removeCallbacks(giveUp) }
         val verdict = filter.offer(f)
+        if (verdict == Verdict.MOVE) {
+            val v = maxOf(f.speed ?: 0f, filter.speed.toFloat())
+            val nowFast = if (fast) v > DRIVE_MPS * 0.6f else v > DRIVE_MPS
+            if (nowFast != fast) { fast = nowFast; h.post { listen() } }
+        }
         if (verdict != Verdict.BAD) {
             val before = zone
             zone = zoneAt(Store(this).zones, f.lat, f.lon)
@@ -181,7 +241,7 @@ class LogService : Service() {
             h.removeCallbacks(tick)
             runCatching { unregisterReceiver(power) }
             runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiWatch) }
-            lm.removeUpdates(gps)
+            stopFix()
             sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)?.let { sm.cancelTriggerSensor(motion, it) }
             upload()
         }

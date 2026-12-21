@@ -67,8 +67,28 @@ class SettingsActivity : AppCompatActivity() {
         box.addView(TextView(this).apply { text = getString(R.string.device_look_hint); textSize = 13f; alpha = 0.7f })
 
         header(getString(R.string.battery))
-        val profiles = PROFILES.map { getString(it) }
-        row(getString(R.string.accuracy_moving), profiles[store.profile]) { choose(getString(R.string.accuracy), profiles, store.profile) { store.profile = it } }
+        val profiles = PRESETS.map { getString(it.first) } + getString(R.string.profile_custom)
+        val cur = store.profile.coerceIn(0, CUSTOM)
+        row(getString(R.string.profile), profiles[cur]) { choose(getString(R.string.profile), profiles, cur) {
+            if (it == CUSTOM && store.profile != CUSTOM) store.tweak { p -> p } else store.profile = it } }
+        box.addView(TextView(this).apply { text = getString(R.string.profile_hint); textSize = 13f; alpha = 0.7f })
+        val pr = store.prof
+        fun t(ms: Long) = if (ms < 60_000) "${ms / 1000} s" else "${ms / 60_000} min"
+        fun pick(title: Int, values: List<Long>, now: Long, label: (Long) -> String, set: (Profile, Long) -> Profile) {
+            val vals = (values + now).distinct().sorted()
+            row(getString(title), label(now)) {
+                choose(getString(title), vals.map(label), vals.indexOf(now)) { i -> store.tweak { p -> set(p, vals[i]) } }
+            }
+        }
+        val every = { ms: Long -> getString(R.string.every, t(ms)) }
+        pick(R.string.set_walk, listOf(5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000), pr.walkMs, every) { p, v -> p.copy(walkMs = v) }
+        pick(R.string.set_drive, listOf(2_000, 5_000, 10_000, 15_000, 30_000, 60_000), pr.driveMs, every) { p, v -> p.copy(driveMs = v) }
+        pick(R.string.set_still, listOf(120_000, 300_000, 600_000, 900_000, 1_800_000), pr.stillMs, every) { p, v -> p.copy(stillMs = v) }
+        pick(R.string.set_timeout, listOf(0, 15, 30, 45, 60, 120), pr.timeoutS.toLong(), { if (it == 0L) getString(R.string.no_limit) else "$it s" }) { p, v -> p.copy(timeoutS = v.toInt()) }
+        pick(R.string.set_min_dist, listOf(1, 5, 10, 20, 50, 100), pr.minDistM.toLong(), { "$it m" }) { p, v -> p.copy(minDistM = v.toInt()) }
+        pick(R.string.set_max_acc, listOf(10, 20, 30, 50, 100, 200), pr.maxAcc.toLong(), { "$it m" }) { p, v -> p.copy(maxAcc = v.toInt()) }
+        row(getString(R.string.set_net_still), getString(if (pr.netStill) R.string.on else R.string.off)) { store.tweak { p -> p.copy(netStill = !p.netStill) }; build() }
+        row(getString(R.string.set_keep_gps), if (pr.keepGps) getString(R.string.set_keep_gps_on) else getString(R.string.off)) { store.tweak { p -> p.copy(keepGps = !p.keepGps) }; build() }
 
         row(getString(R.string.start_on_boot), when {
             !store.autostart -> getString(R.string.off)

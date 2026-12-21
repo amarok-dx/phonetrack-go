@@ -18,10 +18,12 @@ fun distanceM(a: Fix, b: Fix): Double {
     return 2 * r * asin(min(1.0, sqrt(h)))
 }
 
-class TrackFilter(private val maxAcc: Float = 50f, private val maxSpeed: Double = 70.0, private val maxAccel: Double = 4.0) {
+class TrackFilter(var maxAcc: Float = 50f, var minDist: Double = 15.0, private val maxSpeed: Double = 70.0, private val maxAccel: Double = 4.0) {
     var last: Fix? = null
         private set
     private var lastSpeed = 0.0
+    /** Last speed between accepted points, m/s. */
+    val speed get() = lastSpeed
     private var rejected = 0
 
     fun offer(f: Fix): Verdict {
@@ -30,7 +32,7 @@ class TrackFilter(private val maxAcc: Float = 50f, private val maxSpeed: Double 
         val dt = (f.ts - p.ts).toDouble()
         if (dt <= 0) return Verdict.BAD
         val d = distanceM(p, f)
-        if (d < max(15.0, f.acc.toDouble())) {
+        if (d < max(minDist, f.acc.toDouble())) {
             rejected = 0
             return if (dt >= HEARTBEAT_S) accept(f, 0.0, Verdict.HEARTBEAT) else Verdict.NOISE
         }

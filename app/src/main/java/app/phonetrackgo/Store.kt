@@ -9,7 +9,6 @@ val ACCENT = Color.parseColor("#0082C9")
 val PALETTE = listOf("#0082C9", "#E9322D", "#46BA61", "#ECA700", "#8E44AD", "#E91E63", "#795548", "#424242")
 
 val MAP_STYLES = listOf("liberty" to R.string.style_colour, "bright" to R.string.style_bright, "positron" to R.string.style_muted, "dark" to R.string.style_dark)
-val PROFILES = listOf(R.string.profile_saver, R.string.profile_balanced, R.string.profile_precise)
 val THEMES = listOf(R.string.theme_system, R.string.theme_light, R.string.theme_dark)
 
 /** App settings; device names and colours are local only. */
@@ -22,7 +21,16 @@ class Store(c: Context) {
     val link get() = str("link")
     val me get() = str("device").ifBlank { Build.MODEL }
     var mapStyle get() = str("mapStyle").ifEmpty { "liberty" }; set(v) = put("mapStyle", v)
-    var profile get() = p.getInt("profile", 1); set(v) = p.edit().putInt("profile", v).apply()
+    /** Index in [PRESETS], or [CUSTOM]. Old 0.12 setting (saver/balanced/precise) is carried over. */
+    var profile get() = p.getInt("prof", intArrayOf(0, 1, 5)[p.getInt("profile", 1).coerceIn(0, 2)]); set(v) = p.edit().putInt("prof", v).apply()
+    var custom: Profile
+        get() = runCatching { str("custom").split(",").let { a ->
+            Profile(a[0].toLong(), a[1].toLong(), a[2].toLong(), a[3].toInt(), a[4].toInt(), a[5].toInt(), a[6] == "1", a[7] == "1") } }
+            .getOrDefault(PRESETS[1].second)
+        set(v) = put("custom", listOf(v.walkMs, v.driveMs, v.stillMs, v.timeoutS, v.minDistM, v.maxAcc, if (v.netStill) 1 else 0, if (v.keepGps) 1 else 0).joinToString(","))
+    val prof: Profile get() = if (profile == CUSTOM) custom else PRESETS[profile.coerceIn(0, PRESETS.size - 1)].second
+    /** Changing one value turns the current profile into "Custom". */
+    fun tweak(f: (Profile) -> Profile) { custom = f(prof); profile = CUSTOM }
     var theme get() = p.getInt("theme", 0); set(v) = p.edit().putInt("theme", v).apply()
     var lineWidth get() = p.getInt("lineWidth", 5); set(v) = p.edit().putInt("lineWidth", v).apply()
 
@@ -37,9 +45,6 @@ class Store(c: Context) {
     var zones get() = runCatching { zonesFromJson(str("zones")) }.getOrDefault(emptyList()); set(v) = put("zones", zonesToJson(v))
 
     var endpoint get() = str("endpoint"); set(v) = put("endpoint", v)
-
-    val moveMs get() = longArrayOf(15_000, 5_000, 2_000)[profile.coerceIn(0, 2)]
-    val stillMs get() = longArrayOf(600_000, 300_000, 120_000)[profile.coerceIn(0, 2)]
 
     fun applyTheme() = AppCompatDelegate.setDefaultNightMode(
         intArrayOf(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES)[theme.coerceIn(0, 2)])

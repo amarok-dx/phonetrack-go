@@ -102,14 +102,37 @@ class TrackTest {
     }
 
     @Test fun batteryRules() {
-        assertEquals(5_000L, gpsInterval(false, false, 80, false, true))
-        assertEquals(30_000L, gpsInterval(false, false, 10, false, true))
+        // default profile "Balanced": on foot every 60 s, driving every 10 s, still every 10 min
+        assertEquals(60_000L, gpsInterval(false, false, 80, false, true))
+        assertEquals(10_000L, gpsInterval(false, false, 80, false, true, fast = true))
+        assertEquals(60_000L, gpsInterval(false, false, 10, false, true))
+        assertEquals(30_000L, gpsInterval(false, false, 10, false, true, fast = true))
         assertEquals(300_000L, gpsInterval(false, false, 3, false, true))
         assertEquals(5_000L, gpsInterval(false, true, 3, false, true))
         assertNull(gpsInterval(true, false, 80, true, true))
-        assertEquals(300_000L, gpsInterval(true, false, 80, true, false))
-        assertEquals(300_000L, gpsInterval(true, false, 80, false, true))
+        assertEquals(600_000L, gpsInterval(true, false, 80, true, false))
+        assertEquals(600_000L, gpsInterval(true, false, 80, false, true))
         assertEquals(60_000L, gpsInterval(true, true, 80, true, true))
+    }
+
+    @Test fun fixModes() {
+        val bal = PRESETS[1].second
+        assertEquals(Mode.POLL_GPS, fixMode(60_000, false, false, bal, true))
+        assertEquals(Mode.CONTINUOUS, fixMode(10_000, false, false, bal, true))
+        assertEquals(Mode.POLL_NET, fixMode(600_000, true, false, bal, true))
+        assertEquals(Mode.POLL_GPS, fixMode(600_000, true, false, bal, false))
+        assertEquals(Mode.POLL_GPS, fixMode(600_000, true, true, bal, true))
+        assertEquals(Mode.CONTINUOUS, fixMode(120_000, true, false, PRESETS[5].second, true))
+        val home = Fix(0, 52.0, 19.0, 5f)
+        assertFalse(netMoved(home, Fix(0, 52.0005, 19.0, 40f)))
+        assertTrue(netMoved(home, Fix(0, 52.003, 19.0, 40f)))
+        assertFalse(netMoved(home, Fix(0, 52.003, 19.0, 300f)))
+        assertFalse(netMoved(null, Fix(0, 52.003, 19.0, 40f)))
+        // minimum distance from the profile
+        val f = TrackFilter(minDist = 50.0)
+        assertEquals(Verdict.MOVE, f.offer(Fix(0, 52.0, 19.0, 5f)))
+        assertEquals(Verdict.NOISE, f.offer(Fix(30, 52.0003, 19.0, 5f)))
+        assertEquals(Verdict.MOVE, f.offer(Fix(60, 52.0006, 19.0, 5f)))
     }
 
     @Test fun lastPositionsParsing() {
@@ -128,8 +151,9 @@ class TrackTest {
         assertEquals(listOf(10L, 20L), clean(p + p).map { it.ts })
         assertTrue(parseHistory(json, "other").isEmpty())
         assertTrue(parseHistory("""{"tok":[]}""", "tel").isEmpty())
-        assertEquals(2_000L, gpsInterval(false, false, 80, false, true, 2_000L, 120_000L))
-        assertEquals(120_000L, gpsInterval(true, false, 80, false, true, 2_000L, 120_000L))
+        val custom = Profile(2_000, 2_000, 120_000, 0, 1, 20, false)
+        assertEquals(2_000L, gpsInterval(false, false, 80, false, true, pr = custom))
+        assertEquals(120_000L, gpsInterval(true, false, 80, false, true, pr = custom))
     }
 
     @Test fun pauseZones() {
@@ -139,8 +163,8 @@ class TrackTest {
         assertEquals(listOf(z), zonesFromJson(zonesToJson(listOf(z))))
         assertNull(gpsInterval(false, false, 80, true, true, zone = z))
         assertNull(gpsInterval(true, false, 80, false, true, zone = z))
-        assertEquals(5_000L, gpsInterval(false, false, 80, false, true, zone = z))
-        assertEquals(300_000L, gpsInterval(true, false, 80, false, false, zone = z))
+        assertEquals(60_000L, gpsInterval(false, false, 80, false, true, zone = z))
+        assertEquals(600_000L, gpsInterval(true, false, 80, false, false, zone = z))
     }
 
     @Test fun notifications() {
